@@ -76,19 +76,7 @@
             color: var(--text-main);
         }
 
-        /* Janela de Alertas Ativados */
-        #activated-alerts-panel {
-            display: none;
-            background: linear-gradient(135deg, #16a34a, #22c55e);
-            color: white;
-            border-radius: 12px;
-            padding: 12px;
-            margin-bottom: 15px;
-            border: 2px solid #22c55e;
-            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
-        }
-
-        /* Tabela de Alertas Disparados */
+        /* Tabela de Alertas Disparados - MODIFICADO PARA SUPORTAR DUAS CORES */
         #triggered-alerts-panel {
             background: linear-gradient(135deg, #f59e0b, #f97316);
             color: white;
@@ -97,6 +85,12 @@
             margin-bottom: 15px;
             border: 2px solid #f97316;
             box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+        }
+
+        #triggered-alerts-panel.active-alerts {
+            background: linear-gradient(135deg, #16a34a, #22c55e);
+            border: 2px solid #22c55e;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
         }
 
         .triggered-alerts-table {
@@ -1164,7 +1158,7 @@
         </div>
     </div>
 
-    <!-- Tabela de Alertas Disparados -->
+    <!-- Tabela de Alertas Disparados - ÚNICA TABELA QUE MUDA DE COR -->
     <div id="triggered-alerts-panel">
         <h3 style="margin: 0 0 8px 0; font-size: 0.9rem; display: flex; align-items: center; gap: 6px;">
             🔔 ALERTAS DISPARADOS - AÇÕES RECOMENDADAS
@@ -1183,14 +1177,6 @@
                 <!-- Conteúdo dinâmico será inserido aqui -->
             </tbody>
         </table>
-    </div>
-
-    <!-- Janela de Alertas Ativados -->
-    <div id="activated-alerts-panel">
-        <h3 style="margin: 0 0 8px 0; font-size: 0.9rem; display: flex; align-items: center; gap: 6px;">
-            🎯 ALERTAS ATIVADOS - OPORTUNIDADES DE COMPRA
-        </h3>
-        <div id="activated-alerts-list" style="font-size: 0.8rem;"></div>
     </div>
 
     <div class="top-bar">
@@ -1352,8 +1338,6 @@
         const MODAL_CANCEL = document.getElementById('modal-cancel');
         const MODAL_CONFIRM = document.getElementById('modal-confirm');
         const PERFORMANCE_CONTAINER = document.getElementById('performance-content');
-        const ACTIVATED_ALERTS_PANEL = document.getElementById('activated-alerts-panel');
-        const ACTIVATED_ALERTS_LIST = document.getElementById('activated-alerts-list');
         const TRIGGERED_ALERTS_PANEL = document.getElementById('triggered-alerts-panel');
         const TRIGGERED_ALERTS_LIST = document.getElementById('triggered-alerts-list');
 
@@ -1386,7 +1370,7 @@
         let pendingAction = null;
         let pendingActionParams = null;
         
-        // Sistema de alertas ativados
+        // Sistema de alertas ativados (mantido para funcionalidade, mas não exibido em painel separado)
         let activatedAlerts = [];
         
         // Dados de mercado em tempo real
@@ -1896,33 +1880,7 @@
             return currentPrice * multiplier;
         }
 
-        // ===== SISTEMA DE ALERTAS ATIVADOS =====
-        function updateActivatedAlertsPanel() {
-            const recentAlerts = activatedAlerts
-                .filter(alert => Date.now() - new Date(alert.activationTime).getTime() < 24 * 60 * 60 * 1000)
-                .slice(0, 5);
-
-            if (recentAlerts.length === 0) {
-                ACTIVATED_ALERTS_PANEL.style.display = 'none';
-                return;
-            }
-            
-            ACTIVATED_ALERTS_PANEL.style.display = 'block';
-            ACTIVATED_ALERTS_LIST.innerHTML = recentAlerts.map(alert => `
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.2);">
-                    <div>
-                        <strong>${alert.ticker}</strong> 
-                        <span style="font-size: 0.75rem; opacity: 0.9;">- ${alert.type === 'buy' ? 'COMPRA' : 'VENDA'} ativado</span>
-                    </div>
-                    <div style="text-align: right;">
-                        <div style="font-weight: 600;">${formatPrice(alert.triggeredPrice)}</div>
-                        <div style="font-size: 0.7rem; opacity: 0.8;">${new Date(alert.activationTime).toLocaleTimeString('pt-BR')}</div>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        // ===== SISTEMA DE ALERTAS DISPARADOS =====
+        // ===== SISTEMA DE ALERTAS DISPARADOS - MODIFICADO =====
         function updateTriggeredAlertsPanel() {
             const triggeredAlerts = [];
             
@@ -1953,6 +1911,8 @@
                         </td>
                     </tr>
                 `;
+                // Remover classe de alertas ativos quando não há alertas
+                TRIGGERED_ALERTS_PANEL.classList.remove('active-alerts');
             } else {
                 TRIGGERED_ALERTS_LIST.innerHTML = triggeredAlerts.map(alert => `
                     <tr>
@@ -1963,6 +1923,9 @@
                         <td>${new Date(alert.date).toLocaleString('pt-BR')}</td>
                     </tr>
                 `).join('');
+                
+                // Adicionar classe de alertas ativos quando há alertas
+                TRIGGERED_ALERTS_PANEL.classList.add('active-alerts');
             }
         }
 
@@ -2066,7 +2029,7 @@
                     
                     saveAlertsToStorage();
                     saveTradesToStorage();
-                    updateActivatedAlertsPanel();
+                    updateTriggeredAlertsPanel(); // Atualizar a tabela única
                 }
             });
         }
@@ -2326,10 +2289,13 @@
                 saveAlertsToStorage();
                 renderCardAlerts(ticker);
                 showToast('Alerta removido para ' + ticker.toUpperCase() + '.', 2200);
+                updateTriggeredAlertsPanel(); // Atualizar a tabela única após remover alerta
             }
         }
 
         function checkAlerts(data) {
+            let hasActiveAlerts = false;
+            
             data.forEach(item => {
                 const ticker = item.ticker;
                 const price = item.current_price;
@@ -2359,8 +2325,8 @@
                             localStorage.setItem('wyckoff_activated_alerts', JSON.stringify(activatedAlerts));
                             
                             showToast(`🔔 Alerta de COMPRA: ${alert.ticker} tocou ${formatPrice(price)} (≤ ${formatPrice(alert.price)})`, 5000);
-                            updateActivatedAlertsPanel();
-                            updateTriggeredAlertsPanel();
+                            updateTriggeredAlertsPanel(); // Atualizar a tabela única
+                            hasActiveAlerts = true;
                             
                         } else if (alert.type === 'sell' && price >= alert.price) {
                             alert.triggered = true;
@@ -2382,8 +2348,8 @@
                             localStorage.setItem('wyckoff_activated_alerts', JSON.stringify(activatedAlerts));
                             
                             showToast(`🔔 Alerta de VENDA: ${alert.ticker} tocou ${formatPrice(price)} (≥ ${formatPrice(alert.price)})`, 5000);
-                            updateActivatedAlertsPanel();
-                            updateTriggeredAlertsPanel();
+                            updateTriggeredAlertsPanel(); // Atualizar a tabela única
+                            hasActiveAlerts = true;
                         }
                     });
                 }
@@ -4799,8 +4765,7 @@
             renderRankingDashboard(allCryptoData);
             renderHighlightsDashboard(allCryptoData);
             renderPerformanceDashboard();
-            updateActivatedAlertsPanel();
-            updateTriggeredAlertsPanel();
+            updateTriggeredAlertsPanel(); // Atualizar a tabela única
         }
 
         function renderCards(data) {
